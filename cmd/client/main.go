@@ -12,7 +12,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"test/cmd/internal/chat"
+	"test/internal/chat"
 )
 
 func main() {
@@ -37,7 +37,7 @@ func setChatConnection() *websocket.Conn {
 }
 
 // execute chat writing. Receive input and connection and write message
-func chatWriter(conn *websocket.Conn, input string) {
+func chatWriter(conn *websocket.Conn, input string) error {
 	var message chat.ChatMessage
 	writeCtx, cancelWrite := context.WithTimeout(context.Background(), time.Minute)
 	defer cancelWrite()
@@ -48,10 +48,9 @@ func chatWriter(conn *websocket.Conn, input string) {
 
 	err := wsjson.Write(writeCtx, conn, message)
 	if err != nil {
-		log.Println("failed to send message:", err)
-		return
+		return err
 	}
-
+	return nil
 }
 
 // execute chat reading. Receive connnection and manage response
@@ -69,8 +68,9 @@ func chatReader(conn *websocket.Conn) (chat.ChatResponse, error) {
 
 }
 
+// do all the processing for chat, receives connection and manage send/receive messages
 func startChat(conn *websocket.Conn) {
-	fmt.Println("Connected to Go AI chat.")
+	fmt.Println("Connected to SoccerGuru Go chat.")
 	fmt.Println("Type a message and press Enter.")
 	fmt.Println("Type 'exit' to quit.")
 
@@ -93,7 +93,12 @@ func startChat(conn *websocket.Conn) {
 			continue
 		}
 
-		chatWriter(conn, input)
+		err := chatWriter(conn, input)
+		if err != nil {
+			log.Println("failed to send message:", err)
+			return
+		}
+
 		response, err := chatReader(conn)
 		if err != nil {
 			log.Println("failed to read message:", err)

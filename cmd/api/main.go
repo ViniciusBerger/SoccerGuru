@@ -4,39 +4,44 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"time"
 
-	"test/cmd/internal/adapters/ai"
-	"test/cmd/internal/adapters/ws"
+	cacheadapter "test/internal/adapters/ai/cache"
+	geminiadapter "test/internal/adapters/ai/gemini"
+	"test/internal/adapters/ws"
 
-	"test/cmd/internal/chat"
+	"test/internal/chat"
+	"test/internal/config"
 )
 
-type User struct {
-	Name string
-}
-
-func greet(u User) string {
-	return fmt.Sprintf("Hi %s, how are you? ", u.Name)
-}
-
 func main() {
-	fake_ai := ai.NewFakeAi()
-	chatService := chat.NewChatService(fake_ai)
-	ws := ws.NewHandler(chatService)
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+	server := buildServer(cfg)
 
-	// message := chat.ChatMessage{
-	// 	Content: "Hi, Hello fake Ai chat",
-	// }
+	log.Println("server running on http://localhost:" + cfg.Port)
 
-	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintln(w, "OK")
-	})
-
-	http.HandleFunc("/ws", ws.HandleConnection)
-	log.Println("server running on http://localhost:8080")
-
-	err := http.ListenAndServe(":8080", nil)
+	err = http.ListenAndServe(":"+cfg.Port, server)
 	if err != nil {
 		log.Fatal("server failed:", err)
 	}
+}
+
+func buildServer(cfg config.Config) http.Handler {
+	geminiAI := geminiadapter.NewGeminiAI(cfg.ModelApiKey, cfg.AIModel)
+	cachedAI := cacheadapter.NewCachedAIResponder(geminiAI, 24*time.Hour)
+
+	chatService := chat.NewChatService(cachedAI)
+	wsHandler := ws.NewHandler(chatService)
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintln(w, "OK")
+	})
+
+	mux.HandleFunc("/ws", wsHandler.HandleConnection)
+
+	return mux
 }

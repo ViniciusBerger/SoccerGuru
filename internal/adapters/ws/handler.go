@@ -9,7 +9,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"test/cmd/internal/chat"
+	"test/internal/chat"
 )
 
 type Handler struct {
@@ -38,12 +38,24 @@ func (h Handler) HandleConnection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		response, error := h.chatService.SendMessage(message)
-		if error != nil {
-			return
+		response, err := h.chatService.SendMessage(message)
+		if err != nil {
+			log.Println("chat service error:", err)
+
+			errorResponse := chat.ChatResponse{
+				Content: "AI error: " + err.Error(),
+			}
+
+			writeErr := writer(r.Context(), errorResponse, conn)
+			if writeErr != nil {
+				log.Println("failed to write error response:", writeErr)
+				return
+			}
+
+			continue
 		}
 
-		err := writer(r.Context(), response, conn)
+		err = writer(r.Context(), response, conn)
 		if err != nil {
 			return
 		}
